@@ -9,7 +9,6 @@ import (
 	"syscall"
 	"time"
 
-	"net-merge/internal/i18n"
 	"net-merge/internal/logx"
 	"net-merge/internal/platform"
 	"net-merge/internal/state"
@@ -25,7 +24,6 @@ func cmdTray(args []string) {
 	startOff := fs.Bool("off", false, "start with system-wide mode OFF (default: ON)")
 	autoPause := fs.Bool("auto-pause", true, "pause by itself when fewer than two connections work, and resume when two do (pausing by hand always wins)")
 	fs.Parse(args)
-	initLanguage(c.stateDir)
 
 	if !platform.IsAdmin() {
 		child := append([]string{"tray"}, args...)
@@ -35,11 +33,11 @@ func cmdTray(args []string) {
 		if err := platform.RelaunchTray(child, *hidden); err != nil {
 			die(err)
 		}
-		fmt.Println(i18n.S().CLI.TrayApproveAdmin)
+		fmt.Println(`Approve the admin prompt. Look for the net-merge icon in the system tray (^ overflow arrow) or menu bar.`)
 		return
 	}
 	if !platform.SingleInstance() {
-		fmt.Println(i18n.S().CLI.TrayAlreadyRunning)
+		fmt.Println(`net-merge is already running.`)
 		return
 	}
 	if c.logFile == "" {

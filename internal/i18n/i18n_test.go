@@ -2,8 +2,21 @@ package i18n
 
 import (
 	"os"
+	"reflect"
+	"sort"
 	"testing"
 )
+
+// sortedLang is a small helper used to sort the values of dicts deterministically in tests.
+// It lives here (not in production) because nothing outside tests needs it.
+func sortedLang[V any](m map[Lang]V) []Lang {
+	out := make([]Lang, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i] < out[j] })
+	return out
+}
 
 func TestDefaultsToEnglish(t *testing.T) {
 	Set(LangEN)
@@ -156,6 +169,52 @@ func TestStateTranslatesKnownWords(t *testing.T) {
 	} {
 		if got := State(c.in); got != c.want {
 			t.Errorf("State(%q) = %q, want %q", c.in, got, c.want)
+		}
+	}
+}
+
+// TestENAllFieldsFilled asserts that the English source Dict has no blank string fields.
+// If someone accidentally empties an English field, every language would fall back to blank.
+func TestENAllFieldsFilled(t *testing.T) {
+	v := reflect.ValueOf(en)
+	typ := v.Type()
+	for i := 0; i < v.NumField(); i++ {
+		f := v.Field(i)
+		if f.Kind() != reflect.String {
+			continue
+		}
+		if f.String() == "" {
+			t.Errorf("en.%s is blank — English must have every string field filled", typ.Field(i).Name)
+		}
+	}
+}
+
+// TestFallbackFillsBlankFields asserts that every non-English Dict has no blank string
+// fields (the init-time fallback must have filled them), and that every Dict has the same
+// number of string fields as English. If a translation is missing a field, it shows English
+// text — never a blank menu row.
+func TestFallbackFillsBlankFields(t *testing.T) {
+	enFields := reflect.ValueOf(en).NumField()
+
+	sorted := sortedLang(dicts)
+	for _, l := range sorted {
+		d := dicts[l]
+		v := reflect.ValueOf(d).Elem()
+		typ := v.Type()
+
+		if v.NumField() != enFields {
+			t.Errorf("%s: has %d fields, want %d (same as English)", l, v.NumField(), enFields)
+			continue
+		}
+
+		for i := 0; i < v.NumField(); i++ {
+			f := v.Field(i)
+			if f.Kind() != reflect.String {
+				continue
+			}
+			if f.String() == "" {
+				t.Errorf("%s.%s is blank — fallback should have filled it from English", l, typ.Field(i).Name)
+			}
 		}
 	}
 }
